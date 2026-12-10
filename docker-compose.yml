@@ -1,0 +1,25 @@
+services:
+  undprocessor:
+    image: ghcr.io/kuroyukihime0/undprocessor:latest
+    # 如需本地源码自行构建，可取消下行注释：
+    # build: .
+    container_name: undprocessor
+    restart: unless-stopped
+    environment:
+      # 群晖 DSM 建议通过 SSH 执行 `id` 查询你的用户 UID / GID（常见为 1026 / 100）
+      - PUID=1026
+      - PGID=100
+      - TZ=Asia/Shanghai
+      - APP_PORT=8080
+      - DATA_DIR=/app/data
+      # 允许 WebUI 浏览和修改的容器内根目录，多个用英文逗号分隔，如 /media,/anime
+      - MEDIA_ROOTS=/media
+    ports:
+      - "8080:8080"
+    volumes:
+      # 持久化配置、固定规则、AI 提示词与回滚快照
+      - /volume1/docker/undprocessor/data:/app/data
+      # 挂载群晖媒体库目录（确保 PUID/PGID 对该共享文件夹有读写权限）
+      - /volume1/video:/media
+      # （可选）只读挂载 Emby 数据目录，用于秒级检索全库 und 轨道 MKV（零锁库、绝对只读）
+      - /volume1/docker/emby/data:/emby-data:ro

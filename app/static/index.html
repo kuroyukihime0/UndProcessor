@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const savedScheme = localStorage.getItem("color-scheme");
+      if (savedScheme === "light" || savedScheme === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = savedScheme;
+      }
+    } catch (_) {}
+  </script>
+  <title>UndProcessor · Emby MKV 语言标签修复台</title>
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 侧边导航 -->
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">MKV</div>
+        <div>
+          <div class="brand-name">UndProcessor</div>
+          <div class="brand-sub">DSM · Emby 标签修复</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button type="button" class="nav-item is-active" data-view="scan">
+          <span class="nav-icon" aria-hidden="true">◎</span>
+          <span>扫描与新建任务</span>
+        </button>
+        <button type="button" class="nav-item" data-view="emby-und">
+          <span class="nav-icon" aria-hidden="true">◉</span>
+          <span>Emby Und 检测</span>
+          <span class="nav-badge" id="nav-emby-badge" hidden>0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="workbench">
+          <span class="nav-icon" aria-hidden="true">✓</span>
+          <span>审核与执行工作台</span>
+          <span class="nav-badge" id="nav-proposal-badge" hidden>0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="fixed-rules">
+          <span class="nav-icon" aria-hidden="true">⚡</span>
+          <span>固定规则引擎</span>
+        </button>
+        <button type="button" class="nav-item" data-view="prompts">
+          <span class="nav-icon" aria-hidden="true">✦</span>
+          <span>AI 补充提示词</span>
+        </button>
+        <button type="button" class="nav-item" data-view="history">
+          <span class="nav-icon" aria-hidden="true">↺</span>
+          <span>变更历史与回滚</span>
+        </button>
+        <button type="button" class="nav-item" data-view="settings">
+          <span class="nav-icon" aria-hidden="true">⚙</span>
+          <span>系统与接口设置</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="status-pill" id="mkvtoolnix-pill">
+          <span class="status-dot"></span>
+          <span>检测 MKVToolNix…</span>
+        </div>
+        <div class="sidebar-note">无音频识别 · 原位无损修改</div>
+      </div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="main-content">
+      <!-- 视图 1：扫描与新建任务 -->
+      <section class="view is-active" id="view-scan" aria-labelledby="scan-heading">
+        <header class="view-header">
+          <div>
+            <h1 id="scan-heading">扫描与新建任务</h1>
+            <p class="view-desc">选择群晖挂载目录或 MKV 文件，通过固定规则、文本字幕抽样与 AI 推理生成 Emby 语言标签修改提案。</p>
+          </div>
+          <button type="button" class="btn btn-secondary" id="btn-refresh-scan">刷新目录与任务</button>
+        </header>
+
+        <div class="scan-grid">
+          <!-- 目录浏览器 -->
+          <div class="card">
+            <div class="card-header">
+              <h2>1. 选择媒体路径</h2>
+              <div class="card-actions">
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-fs-roots">根目录</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-fs-up" disabled>上级目录</button>
+              </div>
+            </div>
+            <div class="breadcrumb-bar" id="fs-current-path">/media</div>
+            <div class="fs-list" id="fs-list" role="list">
+              <div class="empty-hint">正在加载挂载目录…</div>
+            </div>
+            <div class="selected-paths-box">
+              <div class="selected-paths-header">
+                <span>已选目标（<strong id="selected-count">0</strong>）</span>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-clear-selected">清空</button>
+              </div>
+              <div class="chip-list" id="selected-paths-chips">
+                <span class="muted">请从上方勾选文件夹或 MKV 文件，或手动输入路径</span>
+              </div>
+              <div class="manual-path-row">
+                <input type="text" id="manual-path-input" placeholder="或直接输入容器内路径，如 /media/Movies">
+                <button type="button" class="btn btn-sm btn-secondary" id="btn-add-manual-path">添加</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 扫描参数与规则配置 -->
+          <div class="card">
+            <div class="card-header">
+              <h2>2. 分析策略与补充提示</h2>
+            </div>
+            <form id="create-task-form" class="form-stack">
+              <div class="form-row-2">
+                <label class="checkbox-field">
+                  <input type="checkbox" id="opt-recursive" checked>
+                  <span>递归扫描子目录</span>
+                </label>
+                <label class="checkbox-field">
+                  <input type="checkbox" id="opt-und-only" checked>
+                  <span>仅处理 <code>und</code> / 未标记语言轨道</span>
+                </label>
+                <label class="checkbox-field">
+                  <input type="checkbox" id="opt-include-subtitles" checked>
+                  <span>扫描字幕轨（文本字幕自动抽样）</span>
+                </label>
+                <label class="checkbox-field">
+                  <input type="checkbox" id="opt-include-audio" checked>
+                  <span>扫描音轨（不抽音频，仅规则/人工）</span>
+                </label>
+                <label class="checkbox-field">
+                  <input type="checkbox" id="opt-use-fixed-rules" checked>
+                  <span>优先命中固定规则（零 Token）</span>
+                </label>
+                <label class="checkbox-field">
+                  <input type="checkbox" id="opt-use-ai" checked>
+                  <span>未命中轨道调用 OpenAI 推理</span>
+                </label>
+                <label class="checkbox-field">
+                  <input type="checkbox" id="opt-ai-audio-inference" checked>
+                  <span>允许 AI 仅凭元数据/NFO 推测音轨</span>
+                </label>
+                <label class="checkbox-field">
+                  <input type="checkbox" id="opt-skip-hardlinks" checked>
+                  <span>自动跳过 PT 硬链接文件（安全保护）</span>
+                </label>
+              </div>
+
+              <div class="field-group">
+                <label for="opt-profile">场景规则预设（适配 Emby）</label>
+                <select id="opt-profile"></select>
+              </div>
+
+              <div class="field-group">
+                <label for="opt-task-hint">本次任务临时补充提示词（可选）</label>
+                <textarea id="opt-task-hint" rows="3" placeholder="例如：这批都是香港老片，若有两条未标注音轨，第一条通常是粤语、第二条是国语，字幕均为繁体。"></textarea>
+              </div>
+
+              <div class="form-footer">
+                <button type="submit" class="btn btn-primary btn-lg" id="btn-start-scan">开始扫描并分析</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- 最近任务列表 -->
+        <div class="card">
+          <div class="card-header">
+            <h2>最近分析任务</h2>
+          </div>
+          <div tabindex="0" role="region" aria-labelledby="recent-tasks-caption" class="table-wrapper">
+            <table class="data-table">
+              <caption id="recent-tasks-caption" class="sr-only">最近分析任务列表</caption>
+              <thead>
+                <tr>
+                  <th>任务 ID</th>
+                  <th>状态</th>
+                  <th>扫描进度</th>
+                  <th>匹配文件 / 提案数</th>
+                  <th>已写入</th>
+                  <th>创建时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="recent-tasks-tbody">
+                <tr><td colspan="7" class="empty-cell">暂无分析任务</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图 1.5：Emby 数据库只读 Und 检测 -->
+      <section class="view" id="view-emby-und" aria-labelledby="emby-und-heading">
+        <header class="view-header">
+          <div>
+            <h1 id="emby-und-heading">Emby 数据库 Und 检测</h1>
+            <p class="view-desc">通过临时快照只读读取 Emby <code>library.db</code>（零锁库，兼容 <code>:ro</code> 只读挂载），秒级拉取全库缺失语言标签的 MKV 文件并一键送入修复任务。</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn btn-secondary" id="btn-emby-test">测试数据库</button>
+            <button type="button" class="btn btn-primary" id="btn-emby-scan">立即拉取 Und MKV</button>
+          </div>
+        </header>
+
+        <div class="card form-stack">
+          <div class="card-header" style="margin-bottom:0;">
+            <h2>Emby 数据库与容器路径映射</h2>
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-emby-save-cfg">保存配置</button>
+          </div>
+
+          <div class="field-group">
+            <label for="emby-db-path">Emby 数据库路径（可填 <code>library.db</code> 文件或 Emby <code>data</code> 目录）</label>
+            <input type="text" id="emby-db-path" placeholder="/emby-data/library.db">
+          </div>
+
+          <div class="actions-editor-box">
+            <div class="actions-editor-head">
+              <div>
+                <strong>路径前缀映射（可选）</strong>
+                <span class="muted">当 Emby 容器内媒体路径（如 <code>/data/media</code>）与本容器路径（如 <code>/media</code>）不一致时配置</span>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-emby-add-map">+ 添加路径映射</button>
+            </div>
+            <div id="emby-mappings-list" class="rule-actions-list"></div>
+          </div>
+
+          <div class="form-row-3">
+            <label class="checkbox-field">
+              <input type="checkbox" id="emby-opt-audio" checked>
+              <span>检测音轨 (StreamType=1, 排除 mp3/lrc/flac)</span>
+            </label>
+            <label class="checkbox-field">
+              <input type="checkbox" id="emby-opt-sub" checked>
+              <span>检测字幕 (StreamType=3, 排除 text/lrc)</span>
+            </label>
+            <label class="checkbox-field">
+              <input type="checkbox" id="emby-opt-mkv" checked>
+              <span>仅限 <code>.mkv</code> 文件</span>
+            </label>
+            <label class="checkbox-field">
+              <input type="checkbox" id="emby-opt-no-ext" checked>
+              <span>排除外挂字幕 (IsExternal=1)</span>
+            </label>
+            <label class="checkbox-field">
+              <input type="checkbox" id="emby-opt-explicit-und" checked>
+              <span>同时检测 <code>Language='und'</code>（含 NULL）</span>
+            </label>
+          </div>
+
+          <div id="emby-status-result" class="test-result" hidden></div>
+        </div>
+
+        <div id="emby-results-section" class="form-stack" hidden>
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">命中 MKV 总数</div>
+              <div class="stat-value" id="emby-stat-total">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">缺音轨语言</div>
+              <div class="stat-value" id="emby-stat-audio">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">缺字幕语言</div>
+              <div class="stat-value" id="emby-stat-sub">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">本地可处理 / 不可达</div>
+              <div class="stat-value" id="emby-stat-ready">0 / 0</div>
+            </div>
+          </div>
+
+          <div class="card toolbar-card">
+            <div class="toolbar-group">
+              <select id="emby-filter-type" aria-label="按类型筛选" style="width:auto;">
+                <option value="all">全部结果</option>
+                <option value="audio">仅缺音轨语言</option>
+                <option value="subtitles">仅缺字幕语言</option>
+                <option value="processable">仅本地可处理</option>
+                <option value="unreachable">仅路径不可达</option>
+              </select>
+              <input type="text" id="emby-filter-keyword" placeholder="按文件名/路径筛选…" style="width:220px;">
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-emby-sel-safe">全选安全可处理</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-emby-sel-all">全选可处理</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-emby-sel-none">取消全选</button>
+            </div>
+            <div class="toolbar-group">
+              <span class="muted">已选 <strong id="emby-selected-count">0</strong> 个文件</span>
+              <button type="button" class="btn btn-secondary" id="btn-emby-import-scan">导入到扫描页</button>
+              <button type="button" class="btn btn-primary" id="btn-emby-direct-analyze">一键分析选中文件</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div tabindex="0" role="region" aria-labelledby="emby-table-caption" class="table-wrapper">
+              <table class="data-table">
+                <caption id="emby-table-caption" class="sr-only">Emby 数据库检测出的 Und MKV 文件列表</caption>
+                <thead>
+                  <tr>
+                    <th style="width:42px;">选</th>
+                    <th>文件与路径</th>
+                    <th style="width:280px;">缺失语言的轨道（来自 Emby DB）</th>
+                    <th style="width:170px;">容器可达状态</th>
+                  </tr>
+                </thead>
+                <tbody id="emby-results-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图 2：审核与执行工作台 -->
+      <section class="view" id="view-workbench" aria-labelledby="workbench-heading">
+        <header class="view-header">
+          <div>
+            <h1 id="workbench-heading">审核与执行工作台</h1>
+            <p class="view-desc" id="wb-subtitle">请选择或新建一个分析任务，确认无误后再原位写入标签。</p>
+          </div>
+          <div class="header-actions">
+            <select id="wb-task-selector" aria-label="切换任务"></select>
+            <button type="button" class="btn btn-secondary" id="btn-wb-refresh">刷新</button>
+          </div>
+        </header>
+
+        <div id="wb-empty" class="card empty-panel">
+          <p>当前没有打开的分析任务。请先在「扫描与新建任务」中创建任务，或从右上角下拉选择历史任务。</p>
+          <button type="button" class="btn btn-primary" data-jump-view="scan">前往扫描</button>
+        </div>
+
+        <div id="wb-body" hidden>
+          <!-- 任务状态卡片 -->
+          <div class="stats-grid" id="wb-stats">
+            <div class="stat-card">
+              <div class="stat-label">任务状态</div>
+              <div class="stat-value" id="wb-stat-status">-</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">扫描进度</div>
+              <div class="stat-value" id="wb-stat-progress">0 / 0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">待审核轨道</div>
+              <div class="stat-value" id="wb-stat-proposals">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">已勾选 / 已写入</div>
+              <div class="stat-value" id="wb-stat-approved">0 / 0</div>
+            </div>
+          </div>
+
+          <div class="progress-track" id="wb-progress-wrap" hidden>
+            <div class="progress-bar" id="wb-progress-bar" style="width: 0%"></div>
+          </div>
+
+          <!-- 批处理操作条 -->
+          <div class="card toolbar-card">
+            <div class="toolbar-group">
+              <span class="toolbar-label">快速勾选：</span>
+              <button type="button" class="btn btn-sm btn-secondary" data-batch-mode="select_high_confidence" title="勾选高置信度文本字幕与固定规则命中项，自动排除仅元数据推测的音轨和硬链接">安全全选（高置信度）</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-batch-mode="select_fixed_rules">仅固定规则</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-batch-mode="select_subtitles_only">仅字幕轨</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-batch-mode="select_all">全部勾选</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-batch-mode="deselect_all">取消全选</button>
+            </div>
+            <div class="toolbar-group">
+              <button type="button" class="btn btn-secondary" id="btn-dry-run">预览命令 (Dry-Run)</button>
+              <button type="button" class="btn btn-primary" id="btn-apply-open">应用已勾选修改</button>
+            </div>
+          </div>
+
+          <!-- 日志折叠面板 -->
+          <details class="card log-details" id="wb-logs-details">
+            <summary>查看任务执行日志（<span id="wb-log-count">0</span> 条）</summary>
+            <div class="log-box" id="wb-logs"></div>
+          </details>
+
+          <!-- 按文件分组的提案列表 -->
+          <div id="wb-files-container" class="file-cards-stack"></div>
+        </div>
+      </section>
+
+      <!-- 视图 3：固定规则引擎 -->
+      <section class="view" id="view-fixed-rules" aria-labelledby="rules-heading">
+        <header class="view-header">
+          <div>
+            <h1 id="rules-heading">固定规则引擎</h1>
+            <p class="view-desc">支持按<strong>文件名关键词 / 正则</strong>一次批量映射多条轨道（如含某关键词时直接设定 <code>a1=zh</code>、<code>s1=zh-Hans</code>、<code>s2=zh-Hant</code>），也支持按单轨名称匹配，命中后零 Token 自动生效。</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-new-rule">+ 新增固定规则</button>
+        </header>
+
+        <!-- 规则测试沙盒 -->
+        <div class="card">
+          <div class="card-header">
+            <h2>规则测试沙盒（模拟整片 a1 / a2 / s1 / s2 / s3 命中效果）</h2>
+          </div>
+          <form id="rule-test-form" class="sandbox-grid-multi">
+            <input type="text" id="test-file-path" placeholder="输入测试文件名或路径，如：/media/动漫/[XX字幕组] 作品名 01.mkv">
+            <input type="text" id="test-track-name" placeholder="可选：模拟轨道原名称（测轨道名规则时填）">
+            <button type="submit" class="btn btn-secondary">测试整片命中</button>
+          </form>
+          <div id="rule-test-result" class="test-result" hidden></div>
+        </div>
+
+        <!-- 规则列表 -->
+        <div class="card">
+          <div tabindex="0" role="region" aria-labelledby="fixed-rules-caption" class="table-wrapper">
+            <table class="data-table">
+              <caption id="fixed-rules-caption" class="sr-only">固定规则列表</caption>
+              <thead>
+                <tr>
+                  <th>启用</th>
+                  <th>优先级</th>
+                  <th>规则名称</th>
+                  <th>触发条件</th>
+                  <th>轨道映射动作 (a1 / s1 / s2 …)</th>
+                  <th>自动勾选</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="fixed-rules-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图 4：AI 补充提示词 -->
+      <section class="view" id="view-prompts" aria-labelledby="prompts-heading">
+        <header class="view-header">
+          <div>
+            <h1 id="prompts-heading">AI 补充提示词管理</h1>
+            <p class="view-desc">你的自定义规则会与系统内置的 JSON 规范一起发给大模型，精准控制 Emby 标签风格与特殊片源判定习惯。</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-new-profile">+ 新增场景预设</button>
+        </header>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>全局补充规则（Global Rules · 每次 AI 分析都会注入）</h2>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-global-prompt">保存全局规则</button>
+          </div>
+          <textarea id="global-prompt-textarea" rows="5" placeholder="输入你希望 AI 始终遵守的全局规则..."></textarea>
+        </div>
+
+        <div class="profiles-grid" id="profiles-grid"></div>
+      </section>
+
+      <!-- 视图 5：变更历史与回滚 -->
+      <section class="view" id="view-history" aria-labelledby="history-heading">
+        <header class="view-header">
+          <div>
+            <h1 id="history-heading">变更历史与一键回滚</h1>
+            <p class="view-desc">每次执行 <code>mkvpropedit</code> 前均已保存原始轨道属性快照，支持随时一键回滚恢复。</p>
+          </div>
+          <button type="button" class="btn btn-secondary" id="btn-refresh-history">刷新记录</button>
+        </header>
+
+        <div class="card">
+          <div tabindex="0" role="region" aria-labelledby="history-caption" class="table-wrapper">
+            <table class="data-table">
+              <caption id="history-caption" class="sr-only">MKV 修改历史记录</caption>
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>文件名</th>
+                  <th>变更详情</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody">
+                <tr><td colspan="5" class="empty-cell">暂无修改记录</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图 6：系统与接口设置 -->
+      <section class="view" id="view-settings" aria-labelledby="settings-heading">
+        <header class="view-header">
+          <div>
+            <h1 id="settings-heading">系统与 OpenAI 兼容接口设置</h1>
+            <p class="view-desc">支持任意 OpenAI 兼容接口（OpenAI、DeepSeek、通义千问、OpenRouter、本地 Ollama、各类中转站）。</p>
+          </div>
+        </header>
+
+        <div class="settings-grid">
+          <form class="card form-stack" id="settings-form">
+            <div class="card-header">
+              <h2>OpenAI 兼容接口配置</h2>
+            </div>
+
+            <div class="field-group">
+              <label for="set-base-url">Base URL</label>
+              <input type="url" id="set-base-url" required placeholder="https://api.openai.com/v1">
+            </div>
+
+            <div class="field-group">
+              <label for="set-api-key">API Key <span class="muted" id="set-key-hint"></span></label>
+              <input type="password" id="set-api-key" autocomplete="off" placeholder="留空则保持当前已保存的密钥不变">
+            </div>
+
+            <div class="field-group">
+              <label for="set-model">模型名称 (Model)</label>
+              <div class="input-with-btn">
+                <input type="text" id="set-model" required list="openai-models-datalist" placeholder="gpt-4o-mini / deepseek-chat / qwen-plus">
+                <datalist id="openai-models-datalist"></datalist>
+                <button type="button" class="btn btn-secondary" id="btn-fetch-models">拉取模型</button>
+              </div>
+            </div>
+
+            <div class="form-row-3">
+              <div class="field-group">
+                <label for="set-temperature">Temperature</label>
+                <input type="number" id="set-temperature" min="0" max="2" step="0.05" value="0.1">
+              </div>
+              <div class="field-group">
+                <label for="set-timeout">请求超时 (秒)</label>
+                <input type="number" id="set-timeout" min="5" max="300" value="60">
+              </div>
+              <div class="field-group">
+                <label for="set-concurrency">并发分析数</label>
+                <input type="number" id="set-concurrency" min="1" max="10" value="3">
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="field-group">
+                <label for="set-sub-lines">文本字幕抽样行数</label>
+                <input type="number" id="set-sub-lines" min="5" max="80" value="24">
+              </div>
+              <div class="field-group">
+                <label>外观主题</label>
+                <div class="theme-segmented" role="radiogroup" aria-label="外观主题选择">
+                  <label><input type="radio" name="theme-mode" value="system"><span>跟随系统</span></label>
+                  <label><input type="radio" name="theme-mode" value="light"><span>浅色</span></label>
+                  <label><input type="radio" name="theme-mode" value="dark"><span>深色</span></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <label class="checkbox-field">
+                <input type="checkbox" id="set-allow-ai-audio">
+                <span>默认允许 AI 基于元数据/NFO 推测音轨</span>
+              </label>
+              <label class="checkbox-field">
+                <input type="checkbox" id="set-skip-hardlinks">
+                <span>默认自动跳过 PT 硬链接文件</span>
+              </label>
+            </div>
+
+            <div class="form-footer-between">
+              <button type="button" class="btn btn-secondary" id="btn-test-openai">测试 API 连通性</button>
+              <button type="submit" class="btn btn-primary">保存设置</button>
+            </div>
+            <div id="openai-test-result" class="test-result" hidden></div>
+          </form>
+
+          <div class="card form-stack">
+            <div class="card-header">
+              <h2>容器环境与工具链自检</h2>
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-recheck-sys">重新检测</button>
+            </div>
+            <div id="sys-tools-panel" class="sys-panel">正在检测…</div>
+            <div class="divider"></div>
+            <h3>已挂载媒体根目录</h3>
+            <div id="sys-roots-panel" class="sys-panel">正在检测…</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 模态框 1：字幕采样预览 -->
+  <dialog id="dialog-sample" closedby="any" aria-labelledby="dialog-sample-title">
+    <div class="dialog-header">
+      <h1 id="dialog-sample-title">文本字幕抽样预览</h1>
+      <button type="button" class="btn btn-sm btn-ghost" data-close-dialog="dialog-sample" aria-label="关闭">✕</button>
+    </div>
+    <div class="dialog-meta" id="dialog-sample-meta"></div>
+    <pre class="code-block" id="dialog-sample-content"></pre>
+    <form method="dialog" class="dialog-footer">
+      <button value="close" class="btn btn-primary" autofocus>关闭</button>
+    </form>
+  </dialog>
+
+  <!-- 模态框 2：Dry-Run 预览与确认执行 -->
+  <dialog id="dialog-apply" class="dialog-wide" closedby="closerequest" aria-labelledby="dialog-apply-title">
+    <div class="dialog-header">
+      <h1 id="dialog-apply-title">确认写入 MKV 语言标签</h1>
+      <button type="button" class="btn btn-sm btn-ghost" data-close-dialog="dialog-apply" aria-label="关闭">✕</button>
+    </div>
+    <div id="dialog-apply-summary" class="dialog-meta"></div>
+    <div id="dialog-apply-hardlink-box" class="alert-banner alert-warn" hidden>
+      <strong>检测到选中项包含硬链接文件（PT 保种风险）</strong>
+      <p>默认将跳过硬链接文件。如确需修改，可勾选下方选项（先复制为独立文件副本并替换，再执行修改，确保原做种文件哈希不受影响）：</p>
+      <label class="checkbox-field">
+        <input type="checkbox" id="opt-break-hardlinks">
+        <span>打破硬链接（复制独立副本后修改，会占用额外磁盘空间）</span>
+      </label>
+    </div>
+    <div id="dialog-apply-commands" class="commands-list"></div>
+    <form method="dialog" class="dialog-footer">
+      <button value="cancel" class="btn btn-secondary" autofocus>取消</button>
+      <button type="button" id="btn-confirm-apply" class="btn btn-primary">确认并执行 mkvpropedit</button>
+    </form>
+  </dialog>
+
+  <!-- 模态框 3：新建/编辑固定规则 -->
+  <dialog id="dialog-rule" class="dialog-wide" closedby="closerequest" aria-labelledby="dialog-rule-title">
+    <div class="dialog-header">
+      <h1 id="dialog-rule-title">新增固定规则</h1>
+      <button type="button" class="btn btn-sm btn-ghost" data-close-dialog="dialog-rule" aria-label="关闭">✕</button>
+    </div>
+    <form id="rule-edit-form" class="form-stack">
+      <input type="hidden" id="rule-id">
+      <div class="form-row-2">
+        <div class="field-group">
+          <label for="rule-name">规则名称 *</label>
+          <input type="text" id="rule-name" required placeholder="例如：XX 字幕组片源自动标 a1/s1/s2">
+        </div>
+        <div class="field-group">
+          <label for="rule-priority">优先级（数字越小越先匹配）</label>
+          <input type="number" id="rule-priority" min="1" max="9999" value="20">
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="field-group">
+          <label for="rule-match-field">匹配字段</label>
+          <select id="rule-match-field">
+            <option value="file_name">文件名 (file_name · 推荐)</option>
+            <option value="file_path">完整路径 (file_path)</option>
+            <option value="track_name">轨道原名称 (track_name)</option>
+            <option value="codec">编码名称 (codec)</option>
+            <option value="any">任意字段</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="rule-match-mode">匹配模式</label>
+          <select id="rule-match-mode">
+            <option value="contains">包含关键词 (Contains · 推荐)</option>
+            <option value="regex">正则表达式 (Regex)</option>
+            <option value="equals">完全相等 (Equals)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label for="rule-pattern">匹配关键词 / 正则表达式 *</label>
+        <input type="text" id="rule-pattern" required placeholder="例如：VCB-Studio 或 国粤双语 或 (简繁|CHS&CHT)">
+      </div>
+
+      <div class="actions-editor-box">
+        <div class="actions-editor-head">
+          <div>
+            <strong>轨道映射动作 *</strong>
+            <span class="muted">支持 <code>a1</code>(第1音轨)、<code>a2</code>、<code>s1</code>(第1字幕)、<code>s2</code>、<code>a*</code>、<code>s*</code>、<code>*</code>；直接填 <code>zh</code> / <code>zh-hans</code> / <code>zh-hant</code> 会自动规范为 Emby 兼容双代码</span>
+          </div>
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-fill-a1s1s2">填入 a1/s1/s2 模板</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-add-rule-action">+ 添加轨道</button>
+          </div>
+        </div>
+        <datalist id="selector-datalist">
+          <option value="a1">第 1 条音轨</option>
+          <option value="a2">第 2 条音轨</option>
+          <option value="a3">第 3 条音轨</option>
+          <option value="s1">第 1 条字幕轨</option>
+          <option value="s2">第 2 条字幕轨</option>
+          <option value="s3">第 3 条字幕轨</option>
+          <option value="s4">第 4 条字幕轨</option>
+          <option value="a*">所有音轨</option>
+          <option value="s*">所有字幕轨</option>
+          <option value="*">任意匹配轨道</option>
+        </datalist>
+        <div id="rule-actions-list" class="rule-actions-list"></div>
+      </div>
+
+      <div class="form-row-3">
+        <label class="checkbox-field">
+          <input type="checkbox" id="rule-enabled" checked>
+          <span>启用规则</span>
+        </label>
+        <label class="checkbox-field">
+          <input type="checkbox" id="rule-case-sensitive">
+          <span>区分大小写</span>
+        </label>
+        <label class="checkbox-field">
+          <input type="checkbox" id="rule-auto-approve" checked>
+          <span>命中后默认勾选待写入</span>
+        </label>
+      </div>
+
+      <div class="field-group">
+        <label for="rule-notes">备注</label>
+        <input type="text" id="rule-notes" placeholder="可选说明">
+      </div>
+
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-secondary" data-close-dialog="dialog-rule">取消</button>
+        <button type="submit" class="btn btn-primary">保存规则</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 模态框 4：新建/编辑 AI 场景预设 -->
+  <dialog id="dialog-profile" class="dialog-wide" closedby="closerequest" aria-labelledby="dialog-profile-title">
+    <div class="dialog-header">
+      <h1 id="dialog-profile-title">新增 AI 场景预设</h1>
+      <button type="button" class="btn btn-sm btn-ghost" data-close-dialog="dialog-profile" aria-label="关闭">✕</button>
+    </div>
+    <form id="profile-edit-form" class="form-stack">
+      <input type="hidden" id="profile-id">
+      <div class="field-group">
+        <label for="profile-name">预设名称 *</label>
+        <input type="text" id="profile-name" required placeholder="例如：Emby 日剧/特摄库">
+      </div>
+      <div class="field-group">
+        <label for="profile-desc">简介</label>
+        <input type="text" id="profile-desc" placeholder="一句话说明适用片源">
+      </div>
+      <div class="field-group">
+        <label for="profile-text">补充提示词内容 *</label>
+        <textarea id="profile-text" rows="8" required placeholder="写明你对该类片源的语言标签、简繁/双语命名规则与特殊习惯..."></textarea>
+      </div>
+      <label class="checkbox-field">
+        <input type="checkbox" id="profile-is-default">
+        <span>设为默认场景预设</span>
+      </label>
+      <div class="dialog-footer">
+        <button type="button" class="btn btn-secondary" data-close-dialog="dialog-profile">取消</button>
+        <button type="submit" class="btn btn-primary">保存预设</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 模态框 5：通用破坏性确认（删除/回滚） -->
+  <dialog id="dialog-confirm" closedby="closerequest" aria-labelledby="dialog-confirm-title">
+    <div class="dialog-header">
+      <h1 id="dialog-confirm-title">确认操作</h1>
+    </div>
+    <p id="dialog-confirm-message" class="dialog-meta"></p>
+    <form method="dialog" class="dialog-footer">
+      <button value="cancel" class="btn btn-secondary" autofocus>取消</button>
+      <button value="confirm" class="btn btn-danger" id="dialog-confirm-ok">确认</button>
+    </form>
+  </dialog>
+
+  <!-- 通知区域 -->
+  <div id="toast-region" class="toast-region" role="region" aria-label="系统通知"></div>
+  <div id="aria-live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
