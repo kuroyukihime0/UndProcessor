@@ -159,6 +159,16 @@ class TaskProcessor:
             candidate_tracks.append(t)
 
         if not candidate_tracks:
+            track_desc = ", ".join(
+                f"{t.get('short_ref', t['type'])}[{t['language']}/{t['language_ietf'] or '-'}]"
+                for t in tracks
+                if t["type"] in ("audio", "subtitles")
+            )
+            self.db.append_task_log(
+                task_id,
+                f"跳过 [{file_path.name}]：无符合条件的轨道（实际音/字轨道：{track_desc or '无'}）",
+                level="info",
+            )
             return 0
 
         if info["is_hardlink"] and skip_hardlinks:

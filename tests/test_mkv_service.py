@@ -8,6 +8,7 @@ from app.services.mkv_service import (
     build_mkvpropedit_command,
     clean_and_sample_subtitle_text,
     is_text_subtitle_codec,
+    is_und_language,
     read_nearby_nfo_summary,
 )
 
@@ -44,6 +45,16 @@ def test_clean_and_sample_srt_removes_timecodes_and_html():
     assert "<i>" not in sample
     assert "這是繁體中文字幕測試" in sample
     assert "我們出發吧！" in sample
+
+
+def test_is_und_language_ietf_precedence():
+    # Matroska v4: language_ietf='und' takes precedence even when legacy language defaults to 'eng'
+    assert is_und_language("eng", "und") is True
+    assert is_und_language("und", "") is True
+    assert is_und_language("", "") is True
+    assert is_und_language("und", "zh-Hans") is False
+    assert is_und_language("jpn", "ja") is False
+    assert is_und_language("chi", "") is False
 
 
 def test_is_text_subtitle_codec():

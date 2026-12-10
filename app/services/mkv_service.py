@@ -40,13 +40,16 @@ def is_text_subtitle_codec(codec: str, codec_id: str = "") -> bool:
 
 
 def is_und_language(language: str, language_ietf: str = "") -> bool:
+    """
+    Determine whether a Matroska track has an undetermined/missing language.
+    Per Matroska v4 spec, `language_ietf` (BCP 47) takes precedence over legacy
+    `language` (whose EBML default can be 'eng' even when `language_ietf` is 'und').
+    """
     lang = (language or "").strip().lower()
     ietf = (language_ietf or "").strip().lower()
-    if not lang and not ietf:
-        return True
-    if lang in ("und", "unknown", "") and ietf in ("und", "unknown", ""):
-        return True
-    return False
+    if ietf:
+        return ietf in ("und", "unknown", "none")
+    return lang in ("", "und", "unknown", "none")
 
 
 def check_mkvtoolnix_status() -> Dict[str, Any]:
@@ -97,7 +100,8 @@ def inspect_mkv(file_path: Path) -> Dict[str, Any]:
         timeout=30,
         check=False,
     )
-    if proc.returncode != 0:
+    # mkvmerge 约定：0=成功，1=有警告但仍输出合法 JSON，2=致命错误
+    if proc.returncode not in (0, 1) or not (proc.stdout or "").strip():
         err = (proc.stderr or proc.stdout or "").strip()
         raise RuntimeError(f"mkvmerge 解析失败 (exit {proc.returncode}): {err}")
 

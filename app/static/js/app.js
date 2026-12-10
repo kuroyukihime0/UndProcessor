@@ -224,7 +224,9 @@ async function browsePath(path = "") {
         const hlBadge = entry.is_hardlink
           ? `<span class="badge badge-warn" title="硬链接数 ${entry.nlink}">硬链接(${entry.nlink})</span>`
           : "";
-        const meta = entry.is_dir ? "" : `<span class="muted">${formatBytes(entry.size)}</span>`;
+        const meta = entry.is_dir
+          ? ""
+          : `<span class="muted">${formatBytes(entry.size)}</span><button type="button" class="btn btn-sm btn-ghost fs-inspect-btn" data-inspect-path="${escapeHtml(entry.path)}" title="使用 mkvmerge 查看该文件所有轨道语言标签">轨道</button>`;
         return `
           <div class="fs-row" role="listitem">
             <input type="checkbox" class="fs-check" data-path="${escapeHtml(entry.path)}" ${checked} aria-label="选择 ${escapeHtml(entry.name)}">
@@ -250,8 +252,27 @@ async function browsePath(path = "") {
         btn.addEventListener("click", () => browsePath(btn.dataset.openDir));
       }
     }
+    for (const btn of $$(".fs-inspect-btn", listEl)) {
+      btn.addEventListener("click", () => handleInspectSingleFile(btn.dataset.inspectPath));
+    }
   } catch (err) {
     listEl.innerHTML = `<div class="empty-hint">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function handleInspectSingleFile(filePath) {
+  try {
+    const info = await api.inspectFile(filePath);
+    const lines = (info.tracks || []).map((t) => {
+      const undFlag = t.is_und ? "[UND]" : "[已标]";
+      return `${t.short_ref || "?"} (#${t.number} ${t.type}) ${undFlag}  language=${t.language}  ietf=${t.language_ietf || "-"}  name=${t.name || "-"}  codec=${t.codec}`;
+    });
+    $("#dialog-sample-title").textContent = `MKV 轨道探查：${info.file_name}`;
+    $("#dialog-sample-meta").textContent = `${info.file_path} · ${formatBytes(info.file_size)} · nlink=${info.nlink}${info.nfo_summary ? ` · NFO: ${info.nfo_summary}` : ""}`;
+    $("#dialog-sample-content").textContent = lines.join("\n") || "(无轨道信息)";
+    $("#dialog-sample").showModal();
+  } catch (err) {
+    notify(`探查轨道失败: ${err.message}`, "error");
   }
 }
 
@@ -710,6 +731,7 @@ function bindProposalRowEvents(container) {
     btn.addEventListener("click", () => {
       const p = findProposalInState(Number(btn.dataset.viewSample));
       if (!p) return;
+      $("#dialog-sample-title").textContent = "文本字幕抽样预览";
       $("#dialog-sample-meta").textContent = `轨道 #${p.track_number} (${p.codec}) · ${p.file_path}`;
       $("#dialog-sample-content").textContent = p.sample_text || "(无内容)";
       $("#dialog-sample").showModal();

@@ -28,6 +28,7 @@ export const api = {
   getSystemStatus: () => request("/api/fs/system"),
   browseFs: (path = "") =>
     request(`/api/fs/browse${path ? `?path=${encodeURIComponent(path)}` : ""}`),
+  inspectFile: (path) => request(`/api/fs/inspect?path=${encodeURIComponent(path)}`),
 
   getEmbyStatus: (dbPath = "") =>
     request(`/api/emby/status${dbPath ? `?db_path=${encodeURIComponent(dbPath)}` : ""}`),

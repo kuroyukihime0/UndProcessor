@@ -6,7 +6,8 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Query
 
 from app.config import config
-from app.services.mkv_service import check_mkvtoolnix_status
+from app.services.mkv_service import check_mkvtoolnix_status, inspect_mkv
+from app.services.rule_engine import ensure_track_short_refs
 
 router = APIRouter(prefix="/api/fs", tags=["filesystem"])
 
@@ -99,3 +100,18 @@ def browse_directory(path: Optional[str] = Query(default=None)) -> Dict[str, Any
         "is_root_list": False,
         "entries": dirs + files,
     }
+
+
+@router.get("/inspect")
+def inspect_single_file(path: str = Query(...)) -> Dict[str, Any]:
+    target = Path(path).resolve()
+    if not config.is_path_allowed(target):
+        raise HTTPException(status_code=403, detail="无权访问挂载媒体目录之外的路径")
+    if not target.is_file() or target.suffix.lower() != ".mkv":
+        raise HTTPException(status_code=404, detail=f"MKV 文件不存在: {path}")
+    try:
+        info = inspect_mkv(target)
+        info["tracks"] = ensure_track_short_refs(info["tracks"])
+        return info
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
