@@ -48,13 +48,15 @@ def test_clean_and_sample_srt_removes_timecodes_and_html():
 
 
 def test_is_und_language_ietf_precedence():
-    # Matroska v4: language_ietf='und' takes precedence even when legacy language defaults to 'eng'
+    # 任意字段为 und（如 eng/und 或 Emby 常报 NULL 的 und/khk-Cyrl）均应检出
     assert is_und_language("eng", "und") is True
+    assert is_und_language("und", "khk-Cyrl") is True
+    assert is_und_language("und", "zh-Hans") is True
     assert is_und_language("und", "") is True
     assert is_und_language("", "") is True
-    assert is_und_language("und", "zh-Hans") is False
     assert is_und_language("jpn", "ja") is False
     assert is_und_language("chi", "") is False
+    assert is_und_language("eng", "en-US") is False
 
 
 def test_is_text_subtitle_codec():

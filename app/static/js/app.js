@@ -591,7 +591,7 @@ function renderWorkbench() {
               <td>
                 <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">${shortBadge}<strong>${typeLabel} #${p.track_number}</strong></div>
                 <div class="muted">${escapeHtml(p.codec)}</div>
-                <div class="muted">原: <code>${escapeHtml(p.orig_language)}</code>${p.orig_name ? ` · ${escapeHtml(p.orig_name)}` : ""}</div>
+                <div class="muted">原: <code>${escapeHtml(p.orig_language)}</code>${p.orig_language_ietf ? ` / <code>${escapeHtml(p.orig_language_ietf)}</code>` : ""}${p.orig_name ? ` · ${escapeHtml(p.orig_name)}` : ""}</div>
               </td>
               <td>
                 <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">

@@ -41,15 +41,17 @@ def is_text_subtitle_codec(codec: str, codec_id: str = "") -> bool:
 
 def is_und_language(language: str, language_ietf: str = "") -> bool:
     """
-    Determine whether a Matroska track has an undetermined/missing language.
-    Per Matroska v4 spec, `language_ietf` (BCP 47) takes precedence over legacy
-    `language` (whose EBML default can be 'eng' even when `language_ietf` is 'und').
+    Determine whether a Matroska track has an undetermined/missing language
+    in EITHER the legacy ISO 639-2 `language` field (which Emby/ffprobe often reads,
+    e.g. `und/khk-Cyrl`) OR the BCP 47 `language_ietf` field (e.g. `eng/und`).
     """
     lang = (language or "").strip().lower()
     ietf = (language_ietf or "").strip().lower()
-    if ietf:
-        return ietf in ("und", "unknown", "none")
-    return lang in ("", "und", "unknown", "none")
+    if lang in ("", "und", "unknown", "none"):
+        return True
+    if ietf in ("und", "unknown", "none"):
+        return True
+    return False
 
 
 def check_mkvtoolnix_status() -> Dict[str, Any]:
