@@ -195,6 +195,7 @@ class TaskProcessor:
         ai_audio_inference = options.get("ai_audio_inference")
         if ai_audio_inference is None:
             ai_audio_inference = bool(settings.get("allow_ai_audio_inference", True))
+        preserve_existing_name = bool(settings.get("preserve_existing_track_name", True))
         max_sub_lines = int(settings.get("subtitle_sample_lines", 24))
 
         pending_proposals: List[Dict[str, Any]] = []
@@ -217,7 +218,7 @@ class TaskProcessor:
                 "orig_default": t["default_track"],
                 "orig_forced": t["forced_track"],
                 "sample_text": "",
-                "source": "manual",
+                "source": "unmatched",
                 "rule_name": "",
                 "confidence": "low",
                 "reason": "",
@@ -236,6 +237,12 @@ class TaskProcessor:
                 else None
             )
             if rule_hit:
+                has_orig_name = bool((t.get("name") or "").strip())
+                final_name = (
+                    None
+                    if (preserve_existing_name and has_orig_name)
+                    else rule_hit["proposed_name"]
+                )
                 base_prop.update(
                     {
                         "source": "fixed_rule",
@@ -244,7 +251,7 @@ class TaskProcessor:
                         "reason": rule_hit["reason"],
                         "proposed_language": rule_hit["proposed_language"],
                         "proposed_language_ietf": rule_hit["proposed_language_ietf"],
-                        "proposed_name": rule_hit["proposed_name"],
+                        "proposed_name": final_name,
                         "proposed_default": rule_hit["proposed_default"],
                         "proposed_forced": rule_hit["proposed_forced"],
                         "approved": bool(rule_hit["auto_approve"]) and not info["is_hardlink"],
@@ -303,10 +310,15 @@ class TaskProcessor:
                         prop["reason"] = "AI 响应未返回该轨道决策，请人工确认"
                         continue
                     has_sub_sample = bool(prop["sample_text"])
+                    has_orig_name = bool((prop.get("orig_name") or "").strip())
                     prop["source"] = "ai_subtitle" if has_sub_sample else "ai_metadata"
                     prop["proposed_language"] = dec["language"]
                     prop["proposed_language_ietf"] = dec["language_ietf"]
-                    prop["proposed_name"] = dec["track_name"] or None
+                    prop["proposed_name"] = (
+                        None
+                        if (preserve_existing_name and has_orig_name)
+                        else (dec["track_name"] or None)
+                    )
                     prop["confidence"] = dec["confidence"]
                     prop["reason"] = dec["reason"]
                     # 安全保护：音轨未听音仅元数据推测时，绝不默认自动勾选；文本字幕高置信度默认勾选

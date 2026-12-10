@@ -45,6 +45,7 @@ export const api = {
   updateFixedRule: (id, payload) =>
     request(`/api/rules/fixed/${id}`, { method: "PUT", body: payload }),
   deleteFixedRule: (id) => request(`/api/rules/fixed/${id}`, { method: "DELETE" }),
+  resetFixedRules: () => request("/api/rules/fixed/reset-defaults", { method: "POST" }),
   testFixedRules: (payload) => request("/api/rules/fixed/test", { method: "POST", body: payload }),
 
   listProfiles: () => request("/api/rules/profiles"),

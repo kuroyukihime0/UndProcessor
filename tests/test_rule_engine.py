@@ -5,13 +5,22 @@ from app.services.rule_engine import match_fixed_rules
 
 
 def test_bilingual_rule_beats_generic_simplified():
-    track = {"type": "subtitles", "name": "简日双语 ASS", "codec": "SubStationAlpha"}
-    hit = match_fixed_rules(DEFAULT_FIXED_RULES, track, "/media/Anime/EP01.mkv")
+    track = {"type": "subtitles", "name": "「双语」简体中文&日语", "codec": "HDMV PGS"}
+    hit = match_fixed_rules(DEFAULT_FIXED_RULES, track, "/media/Anime/Conan.mkv")
     assert hit is not None
+    assert hit["rule_name"] == "字幕轨名称含简日双语"
     assert hit["proposed_language"] == "chi"
     assert hit["proposed_language_ietf"] == "zh-Hans"
-    assert hit["proposed_name"] == "简日双语"
+    # 内置 track_name 规则默认不覆盖原有轨道名
+    assert hit["proposed_name"] is None
     assert hit["confidence"] == "high"
+
+    track_hant = {"type": "subtitles", "name": "「雙語」繁體中文&日語", "codec": "HDMV PGS"}
+    hit_hant = match_fixed_rules(DEFAULT_FIXED_RULES, track_hant, "/media/Anime/Conan.mkv")
+    assert hit_hant is not None
+    assert hit_hant["rule_name"] == "字幕轨名称含繁日双语"
+    assert hit_hant["proposed_language_ietf"] == "zh-Hant"
+    assert hit_hant["proposed_name"] is None
 
 
 def test_audio_cantonese_and_mandarin_rules():
@@ -20,14 +29,14 @@ def test_audio_cantonese_and_mandarin_rules():
     assert hit_yue is not None
     assert hit_yue["proposed_language"] == "yue"
     assert hit_yue["proposed_language_ietf"] == "yue"
-    assert hit_yue["proposed_name"] == "粤语"
+    assert hit_yue["proposed_name"] is None
 
     mandarin = {"type": "audio", "name": "国语 AC3", "codec": "AC-3"}
     hit_cmn = match_fixed_rules(DEFAULT_FIXED_RULES, mandarin, "/media/HK/InfernalAffairs.mkv")
     assert hit_cmn is not None
     assert hit_cmn["proposed_language"] == "chi"
     assert hit_cmn["proposed_language_ietf"] == "zh-CN"
-    assert hit_cmn["proposed_name"] == "国语"
+    assert hit_cmn["proposed_name"] is None
 
 
 def test_file_path_rule_and_disabled_rule_ignored():

@@ -183,6 +183,46 @@ class Database:
                     "ALTER TABLE proposals ADD COLUMN track_short_ref TEXT NOT NULL DEFAULT ''"
                 )
 
+            # 自动修复旧版本数据库中会把“简日双语”误判成“简英双语”的内置正则，并清除内置 track_name 规则的强制改名
+            conn.execute(
+                """
+                UPDATE fixed_rules
+                SET pattern = ?, target_name = NULL
+                WHERE name = '字幕轨名称含简英双语' AND pattern LIKE '%双语.*简%'
+                """,
+                (r"(简英|英简|中英|简体.*英|英.*简体|CHS[\s._&-]*ENG|ENG[\s._&-]*CHS|SC[\s._&-]*EN)",),
+            )
+            conn.execute(
+                """
+                UPDATE fixed_rules
+                SET pattern = ?, target_name = NULL
+                WHERE name = '字幕轨名称含繁英双语' AND pattern LIKE '%双语.*繁%'
+                """,
+                (r"(繁英|英繁|繁体.*英|繁體.*英|英.*繁体|英.*繁體|CHT[\s._&-]*ENG|ENG[\s._&-]*CHT|TC[\s._&-]*EN)",),
+            )
+            conn.execute(
+                """
+                UPDATE fixed_rules
+                SET pattern = ?, target_name = NULL
+                WHERE name = '字幕轨名称含简日双语' AND pattern = ?
+                """,
+                (
+                    r"(简日|日简|简体.*日|日.*简体|CHS[\s._&-]*JAP|JAP[\s._&-]*CHS|SC[\s._&-]*JP|JP[\s._&-]*SC)",
+                    r"(简日|日简|CHS[\s._&-]*JAP|JAP[\s._&-]*CHS|SC[\s._&-]*JP|JP[\s._&-]*SC)",
+                ),
+            )
+            conn.execute(
+                """
+                UPDATE fixed_rules
+                SET pattern = ?, target_name = NULL
+                WHERE name = '字幕轨名称含繁日双语' AND pattern = ?
+                """,
+                (
+                    r"(繁日|日繁|繁体.*日|繁體.*日|日.*繁体|日.*繁體|CHT[\s._&-]*JAP|JAP[\s._&-]*CHT|TC[\s._&-]*JP|JP[\s._&-]*TC)",
+                    r"(繁日|日繁|CHT[\s._&-]*JAP|JAP[\s._&-]*CHT|TC[\s._&-]*JP|JP[\s._&-]*TC)",
+                ),
+            )
+
     def _seed_defaults(self) -> None:
         now = utc_now()
         with self.connect() as conn:
@@ -420,6 +460,44 @@ class Database:
         with self.connect() as conn:
             cur = conn.execute("DELETE FROM fixed_rules WHERE id = ?", (rule_id,))
             return cur.rowcount > 0
+
+    def reset_default_fixed_rules(self) -> List[Dict[str, Any]]:
+        now = utc_now()
+        with self.connect() as conn:
+            conn.execute("DELETE FROM fixed_rules")
+            for rule in DEFAULT_FIXED_RULES:
+                actions = rule.get("actions") or []
+                conn.execute(
+                    """
+                    INSERT INTO fixed_rules (
+                        name, enabled, priority, track_type, match_field, match_mode,
+                        pattern, case_sensitive, target_language, target_language_ietf,
+                        target_name, set_default, set_forced, actions_json, auto_approve, notes,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        rule["name"],
+                        int(rule["enabled"]),
+                        rule["priority"],
+                        rule["track_type"],
+                        rule["match_field"],
+                        rule["match_mode"],
+                        rule["pattern"],
+                        int(rule["case_sensitive"]),
+                        rule.get("target_language", ""),
+                        rule.get("target_language_ietf", ""),
+                        rule.get("target_name"),
+                        None if rule.get("set_default") is None else int(rule["set_default"]),
+                        None if rule.get("set_forced") is None else int(rule["set_forced"]),
+                        json.dumps(actions, ensure_ascii=False),
+                        int(rule["auto_approve"]),
+                        rule["notes"],
+                        now,
+                        now,
+                    ),
+                )
+        return self.list_fixed_rules()
 
     # ---------------- Prompt Profiles ----------------
     @staticmethod

@@ -393,7 +393,10 @@
             <h1 id="rules-heading">固定规则引擎</h1>
             <p class="view-desc">支持按<strong>文件名关键词 / 正则</strong>一次批量映射多条轨道（如含某关键词时直接设定 <code>a1=zh</code>、<code>s1=zh-Hans</code>、<code>s2=zh-Hant</code>），也支持按单轨名称匹配，命中后零 Token 自动生效。</p>
           </div>
-          <button type="button" class="btn btn-primary" id="btn-new-rule">+ 新增固定规则</button>
+          <div class="header-actions">
+            <button type="button" class="btn btn-secondary" id="btn-reset-rules">恢复内置规则</button>
+            <button type="button" class="btn btn-primary" id="btn-new-rule">+ 新增固定规则</button>
+          </div>
         </header>
 
         <!-- 规则测试沙盒 -->
@@ -555,6 +558,10 @@
               <label class="checkbox-field">
                 <input type="checkbox" id="set-skip-hardlinks">
                 <span>默认自动跳过 PT 硬链接文件</span>
+              </label>
+              <label class="checkbox-field">
+                <input type="checkbox" id="set-preserve-orig-name" checked>
+                <span>保留已有轨道名（仅原轨道无名称时自动写入新名）</span>
               </label>
             </div>
 

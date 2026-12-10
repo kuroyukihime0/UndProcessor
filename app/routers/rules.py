@@ -129,6 +129,12 @@ def delete_fixed_rule(request: Request, rule_id: int) -> Dict[str, Any]:
     return {"ok": True}
 
 
+@router.post("/fixed/reset-defaults")
+def reset_default_fixed_rules(request: Request) -> Dict[str, Any]:
+    db = request.app.state.db
+    return {"items": db.reset_default_fixed_rules()}
+
+
 @router.post("/fixed/test")
 def test_fixed_rules(request: Request, payload: RuleTestRequest) -> Dict[str, Any]:
     db = request.app.state.db

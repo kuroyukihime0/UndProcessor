@@ -457,7 +457,10 @@ function sourceBadge(source, ruleName) {
     return `<span class="badge badge-warn">AI 元数据推测</span>`;
   }
   if (source === "manual") {
-    return `<span class="badge badge-ok">人工确认</span>`;
+    return `<span class="badge badge-ok">人工修改</span>`;
+  }
+  if (source === "unmatched") {
+    return `<span class="badge badge-neutral">未匹配</span>`;
   }
   return `<span class="badge badge-neutral">${escapeHtml(source)}</span>`;
 }
@@ -606,7 +609,7 @@ function renderWorkbench() {
                   </select>
                   <input type="text" class="prop-lang-in" data-pid="${p.id}" value="${escapeHtml(p.proposed_language)}" placeholder="ISO(chi)" ${applied ? "disabled" : ""} aria-label="ISO 639-2 语言代码">
                   <input type="text" class="prop-ietf-in" data-pid="${p.id}" value="${escapeHtml(p.proposed_language_ietf)}" placeholder="IETF(zh-Hans)" ${applied ? "disabled" : ""} aria-label="BCP 47 IETF 代码">
-                  <input type="text" class="prop-name-in" data-pid="${p.id}" value="${escapeHtml(p.proposed_name ?? "")}" placeholder="Emby 轨道名" ${applied ? "disabled" : ""} aria-label="轨道名称">
+                  <input type="text" class="prop-name-in" data-pid="${p.id}" value="${escapeHtml(p.proposed_name ?? "")}" placeholder="${escapeHtml(p.orig_name ? `留空保留: ${p.orig_name}` : "Emby 轨道名(可选)")}" ${applied ? "disabled" : ""} aria-label="轨道名称">
                 </div>
               </td>
             </tr>`;
@@ -686,11 +689,17 @@ function bindProposalRowEvents(container) {
       const pid = Number(sel.dataset.pid);
       const preset = state.languages.find((l) => l.id === sel.value);
       if (!preset) return;
+      const currentProp = findProposalInState(pid);
+      const preserveOrig = state.settings?.preserve_existing_track_name !== false;
+      const keepName =
+        preserveOrig && currentProp && (currentProp.orig_name || "").trim()
+          ? (currentProp.proposed_name ?? null)
+          : preset.default_name;
       try {
         const updated = await api.updateProposal(pid, {
           proposed_language: preset.language,
           proposed_language_ietf: preset.language_ietf,
-          proposed_name: preset.default_name,
+          proposed_name: keepName,
           approved: true,
         });
         const target = findProposalInState(pid);
@@ -1226,6 +1235,7 @@ async function loadSettings() {
     $("#set-sub-lines").value = String(s.subtitle_sample_lines ?? 24);
     $("#set-allow-ai-audio").checked = Boolean(s.allow_ai_audio_inference);
     $("#set-skip-hardlinks").checked = Boolean(s.skip_hardlinks_default);
+    $("#set-preserve-orig-name").checked = s.preserve_existing_track_name !== false;
     $("#opt-ai-audio-inference").checked = Boolean(s.allow_ai_audio_inference);
     $("#opt-skip-hardlinks").checked = Boolean(s.skip_hardlinks_default);
     syncEmbyConfigFromSettings();
@@ -1499,6 +1509,7 @@ async function handleSaveSettings(e) {
     subtitle_sample_lines: Number($("#set-sub-lines").value),
     allow_ai_audio_inference: $("#set-allow-ai-audio").checked,
     skip_hardlinks_default: $("#set-skip-hardlinks").checked,
+    preserve_existing_track_name: $("#set-preserve-orig-name").checked,
   };
   try {
     await api.updateSettings(payload);
@@ -1616,6 +1627,21 @@ async function init() {
 
   // 固定规则事件
   $("#btn-new-rule").addEventListener("click", () => openRuleDialog(null));
+  $("#btn-reset-rules").addEventListener("click", async () => {
+    const ok = await confirmAction(
+      "恢复内置固定规则",
+      "将清空当前所有固定规则并恢复为最新内置规则（所有内置轨道名规则均保留原轨道名，不覆盖原名），确定继续吗？",
+      "恢复内置规则"
+    );
+    if (!ok) return;
+    try {
+      await api.resetFixedRules();
+      notify("已恢复最新内置固定规则");
+      loadFixedRules();
+    } catch (err) {
+      notify(`恢复失败: ${err.message}`, "error");
+    }
+  });
   $("#rule-edit-form").addEventListener("submit", handleSaveRule);
   $("#rule-test-form").addEventListener("submit", handleTestFixedRules);
   $("#btn-add-rule-action").addEventListener("click", () => appendRuleActionRow({ selector: "s1" }));

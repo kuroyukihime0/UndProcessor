@@ -20,6 +20,7 @@ class SettingsModel(BaseModel):
     max_concurrency: int = Field(default=3, ge=1, le=10)
     global_prompt: str = Field(default="")
     allow_ai_audio_inference: bool = Field(default=True)
+    preserve_existing_track_name: bool = Field(default=True)
     subtitle_sample_lines: int = Field(default=24, ge=5, le=80)
     skip_hardlinks_default: bool = Field(default=True)
     emby_db_path: str = Field(default="/emby-data/library.db")
@@ -37,6 +38,7 @@ class SettingsUpdate(BaseModel):
     max_concurrency: Optional[int] = Field(default=None, ge=1, le=10)
     global_prompt: Optional[str] = None
     allow_ai_audio_inference: Optional[bool] = None
+    preserve_existing_track_name: Optional[bool] = None
     subtitle_sample_lines: Optional[int] = Field(default=None, ge=5, le=80)
     skip_hardlinks_default: Optional[bool] = None
     emby_db_path: Optional[str] = None
