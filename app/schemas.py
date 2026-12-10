@@ -76,7 +76,7 @@ class FixedRuleCreate(BaseModel):
     enabled: bool = True
     priority: int = Field(default=100, ge=1, le=9999)
     track_type: Literal["all", "audio", "subtitles"] = "all"
-    match_field: Literal["file_name", "file_path", "track_name", "codec", "any"] = "file_name"
+    match_field: Literal["file_name", "file_path", "track_name", "language_ietf", "codec", "any"] = "file_name"
     match_mode: Literal["contains", "regex", "equals"] = "contains"
     pattern: str = Field(min_length=1)
     case_sensitive: bool = False
@@ -95,7 +95,7 @@ class FixedRuleUpdate(BaseModel):
     enabled: Optional[bool] = None
     priority: Optional[int] = Field(default=None, ge=1, le=9999)
     track_type: Optional[Literal["all", "audio", "subtitles"]] = None
-    match_field: Optional[Literal["file_name", "file_path", "track_name", "codec", "any"]] = None
+    match_field: Optional[Literal["file_name", "file_path", "track_name", "language_ietf", "codec", "any"]] = None
     match_mode: Optional[Literal["contains", "regex", "equals"]] = None
     pattern: Optional[str] = Field(default=None, min_length=1)
     case_sensitive: Optional[bool] = None

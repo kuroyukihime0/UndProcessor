@@ -125,6 +125,7 @@ def match_fixed_rules(
     """
     track_type = track.get("type", "")
     track_name = str(track.get("name") or "")
+    language_ietf = str(track.get("language_ietf") or "")
     codec = str(track.get("codec") or "")
     file_name = Path(file_path).name if file_path else ""
 
@@ -149,6 +150,8 @@ def match_fixed_rules(
         field = rule.get("match_field", "file_name")
         if field == "track_name":
             candidates = [track_name]
+        elif field == "language_ietf":
+            candidates = [language_ietf]
         elif field == "file_path":
             candidates = [file_path]
         elif field == "file_name":
@@ -156,7 +159,7 @@ def match_fixed_rules(
         elif field == "codec":
             candidates = [codec]
         elif field == "any":
-            candidates = [file_name, file_path, track_name, codec]
+            candidates = [file_name, file_path, track_name, language_ietf, codec]
         else:
             candidates = [file_name]
 

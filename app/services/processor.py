@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from app.config import config
 from app.database import Database
+from app.presets import resolve_from_existing_ietf
 from app.services.ai_service import infer_tracks_with_openai
 from app.services.mkv_service import (
     break_hardlink_safely,
@@ -255,6 +256,30 @@ class TaskProcessor:
                         "proposed_default": rule_hit["proposed_default"],
                         "proposed_forced": rule_hit["proposed_forced"],
                         "approved": bool(rule_hit["auto_approve"]) and not info["is_hardlink"],
+                    }
+                )
+                pending_proposals.append(base_prop)
+                continue
+
+            # 1.5) 内置 BCP 47 / ISO 639-3 宏语言自动补全（如原轨道已是 und / khk-Cyrl -> mon / mn）
+            ietf_fallback = (
+                resolve_from_existing_ietf(t.get("language_ietf", ""))
+                if use_fixed_rules
+                else None
+            )
+            if ietf_fallback:
+                iso3, norm_ietf, disp_name = ietf_fallback
+                has_orig_name = bool((t.get("name") or "").strip())
+                base_prop.update(
+                    {
+                        "source": "fixed_rule",
+                        "rule_name": "内置 IETF 宏语言补全",
+                        "confidence": "high",
+                        "reason": f"原轨道已带 IETF 标签「{t.get('language_ietf')}」，自动映射为 Emby 兼容代码 {iso3}/{norm_ietf}",
+                        "proposed_language": iso3,
+                        "proposed_language_ietf": norm_ietf,
+                        "proposed_name": None if (preserve_existing_name and has_orig_name) else (disp_name or None),
+                        "approved": not info["is_hardlink"],
                     }
                 )
                 pending_proposals.append(base_prop)

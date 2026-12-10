@@ -167,3 +167,36 @@ def test_multiple_filename_rules_compose_across_tracks():
     assert a2["proposed_language"] == "yue"
     assert s1["proposed_language_ietf"] == "zh-Hans"
     assert s2["proposed_language_ietf"] == "zh-Hant"
+
+
+def test_ietf_macrolanguage_fallback_and_language_ietf_rule_field():
+    from app.presets import resolve_from_existing_ietf
+
+    assert resolve_from_existing_ietf("khk-Cyrl") == ("mon", "mn", "蒙古语")
+    assert resolve_from_existing_ietf("cmn-Hans-CN") == ("chi", "zh-Hans", "简体中文")
+    assert resolve_from_existing_ietf("arb") == ("ara", "ar", "阿拉伯语")
+    assert resolve_from_existing_ietf("und") is None
+
+    rules = [
+        {
+            "id": 99,
+            "name": "自定义 khk-Cyrl 规则",
+            "enabled": True,
+            "priority": 10,
+            "match_field": "language_ietf",
+            "match_mode": "contains",
+            "pattern": "khk",
+            "actions": [
+                {"selector": "s*", "language": "mon", "language_ietf": "mn", "name": None},
+            ],
+        }
+    ]
+    hit = match_fixed_rules(
+        rules,
+        {"type": "subtitles", "type_index": 7, "short_ref": "s7", "name": "Cyrillic", "language_ietf": "khk-Cyrl"},
+        "/media/Series/Lanterns.S01E02.mkv",
+    )
+    assert hit is not None
+    assert hit["proposed_language"] == "mon"
+    assert hit["proposed_language_ietf"] == "mn"
+    assert hit["proposed_name"] is None

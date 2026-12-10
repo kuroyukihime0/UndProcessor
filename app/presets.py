@@ -148,6 +148,38 @@ EMBY_LANGUAGE_PRESETS: List[Dict[str, str]] = [
         "default_name": "泰语",
         "category": "foreign",
     },
+    {
+        "id": "mon",
+        "label": "蒙古语 (含 khk-Cyrl)",
+        "language": "mon",
+        "language_ietf": "mn",
+        "default_name": "蒙古语",
+        "category": "foreign",
+    },
+    {
+        "id": "ara",
+        "label": "阿拉伯语",
+        "language": "ara",
+        "language_ietf": "ar",
+        "default_name": "阿拉伯语",
+        "category": "foreign",
+    },
+    {
+        "id": "may",
+        "label": "马来语",
+        "language": "may",
+        "language_ietf": "ms",
+        "default_name": "马来语",
+        "category": "foreign",
+    },
+    {
+        "id": "fil",
+        "label": "菲律宾语",
+        "language": "fil",
+        "language_ietf": "fil",
+        "default_name": "菲律宾语",
+        "category": "foreign",
+    },
 ]
 
 # 常见简写 / BCP 47 到 (ISO 639-2, BCP 47) 的自动规范化映射
@@ -192,8 +224,105 @@ LANGUAGE_NORMALIZATION_MAP: Dict[str, tuple[str, str]] = {
     "ita": ("ita", "it"),
     "th": ("tha", "th"),
     "tha": ("tha", "th"),
+    "mn": ("mon", "mn"),
+    "mon": ("mon", "mn"),
+    "khk": ("mon", "mn"),
+    "khk-cyrl": ("mon", "mn"),
+    "mvf": ("mon", "mn"),
+    "ar": ("ara", "ar"),
+    "ara": ("ara", "ar"),
+    "arb": ("ara", "ar"),
+    "arz": ("ara", "ar"),
+    "ms": ("may", "ms"),
+    "may": ("may", "ms"),
+    "msa": ("may", "ms"),
+    "zsm": ("may", "ms"),
+    "fa": ("per", "fa"),
+    "per": ("per", "fa"),
+    "fas": ("per", "fa"),
+    "pes": ("per", "fa"),
+    "prs": ("per", "fa"),
+    "sw": ("swa", "sw"),
+    "swa": ("swa", "sw"),
+    "swh": ("swa", "sw"),
+    "lv": ("lav", "lv"),
+    "lav": ("lav", "lv"),
+    "lvs": ("lav", "lv"),
+    "et": ("est", "et"),
+    "est": ("est", "et"),
+    "ekk": ("est", "et"),
+    "fil": ("fil", "fil"),
+    "tl": ("tgl", "tl"),
+    "tgl": ("tgl", "tl"),
+    "nb": ("nob", "nb"),
+    "nob": ("nob", "nb"),
+    "nn": ("nno", "nn"),
+    "nno": ("nno", "nn"),
     "und": ("und", ""),
 }
+
+
+# 流媒体 WEB-DL 常见「旧 language=und 但已有准确 language_ietf」自动补全为 Emby 兼容双代码
+IETF_FALLBACK_DISPLAY_NAMES: Dict[str, str] = {
+    "mon": "蒙古语",
+    "chi": "中文",
+    "yue": "粤语",
+    "ara": "阿拉伯语",
+    "may": "马来语",
+    "per": "波斯语",
+    "swa": "斯瓦希里语",
+    "lav": "拉脱维亚语",
+    "est": "爱沙尼亚语",
+    "fil": "菲律宾语",
+    "tgl": "他加禄语",
+    "jpn": "日语",
+    "eng": "英语",
+    "kor": "韩语",
+    "fre": "法语",
+    "ger": "德语",
+    "spa": "西班牙语",
+    "rus": "俄语",
+    "ita": "意大利语",
+    "tha": "泰语",
+    "nob": "挪威语",
+    "nno": "挪威语",
+}
+
+
+def resolve_from_existing_ietf(orig_ietf: str) -> tuple[str, str, str] | None:
+    """
+    When a track has `language=und` but already carries a valid BCP 47 `language_ietf`
+    (e.g. `khk-Cyrl`, `cmn-Hans`, `zsm`, `arb`), map it to Emby-compatible
+    (iso639_2, bcp47, display_name).
+    """
+    raw = (orig_ietf or "").strip()
+    if not raw:
+        return None
+    low = raw.lower().replace("_", "-")
+    if low in ("und", "unknown", "none"):
+        return None
+
+    # 精确命中（如 khk-cyrl, zh-hans, zh-hant）
+    if low in LANGUAGE_NORMALIZATION_MAP:
+        iso3, ietf = LANGUAGE_NORMALIZATION_MAP[low]
+        if iso3 != "und":
+            return iso3, ietf, IETF_FALLBACK_DISPLAY_NAMES.get(iso3, "")
+
+    # 按主语言子标签命中（如 khk-Latn -> khk -> mon/mn, cmn-Hans-CN -> cmn -> chi/zh-Hans）
+    parts = low.split("-")
+    base = parts[0]
+    if base == "cmn":
+        if "hant" in parts or "tw" in parts or "hk" in parts:
+            return "chi", "zh-Hant", "繁体中文"
+        if "hans" in parts or "cn" in parts or "sg" in parts:
+            return "chi", "zh-Hans", "简体中文"
+        return "chi", "zh-CN", "国语"
+    if base in LANGUAGE_NORMALIZATION_MAP:
+        iso3, ietf = LANGUAGE_NORMALIZATION_MAP[base]
+        if iso3 != "und":
+            return iso3, ietf, IETF_FALLBACK_DISPLAY_NAMES.get(iso3, "")
+
+    return None
 
 
 def normalize_language_pair(language: str, language_ietf: str = "") -> tuple[str, str]:
