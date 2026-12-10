@@ -7,8 +7,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     APP_PORT=8080 \
     DATA_DIR=/app/data \
     MEDIA_ROOTS=/media \
-    PUID=1026 \
-    PGID=100 \
     TZ=Asia/Shanghai
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
